@@ -1,0 +1,34 @@
+pkgname=opencode-rune-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='OpenCode (Rune) desktop client from the latest GitHub release'
+arch=('x86_64')
+url='https://github.com/anomalyco/opencode-rune'
+license=('MIT')
+depends=('glibc' 'hicolor-icon-theme' 'libgcc' 'libstdc++.so' 'opencode')
+provides=('opencode-rune')
+conflicts=('opencode-rune-git')
+options=('!debug')
+
+_upstream_version='@UPSTREAM_VERSION@'
+source_x86_64=("@ASSET_NAME@::@ASSET_URL@")
+sha256sums_x86_64=('@SHA256@')
+
+package() {
+  cd "$srcdir"
+  chmod +x "@ASSET_NAME@"
+  "./@ASSET_NAME@" --appimage-extract >/dev/null
+
+  cd squashfs-root
+  install -Dm755 usr/bin/opencode-rune "$pkgdir/usr/bin/opencode-rune"
+
+  mkdir -p "$pkgdir/usr/share"
+  cp -a usr/share/. "$pkgdir/usr/share/"
+
+  # The Arch opencode package supplies the CLI dependency.
+  rm -f "$pkgdir/usr/share/opencode-rune/opencode-cli"
+  rm -f "$pkgdir/usr/share/opencode-rune/opencode-cli.version"
+
+  install -Dm644 usr/share/doc/opencode-rune/LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

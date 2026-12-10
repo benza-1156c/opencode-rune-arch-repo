@@ -1,0 +1,88 @@
+name: Update OpenCode Rune repository
+
+on:
+  schedule:
+    # Check hourly; upstream normally publishes dev releases every six hours.
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: opencode-rune-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: archlinux:base-devel
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+    steps:
+      - name: Bootstrap the Arch container
+        run: pacman -Syu --noconfirm --needed git
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install packaging tools
+        run: pacman -S --noconfirm --needed base-devel curl jq gnupg
+
+      - name: Create an unprivileged package builder
+        run: |
+          id -u builder >/dev/null 2>&1 || useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+
+      - name: Import the repository signing key
+        env:
+          ARCH_REPO_GPG_PRIVATE_KEY: ${{ secrets.ARCH_REPO_GPG_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$ARCH_REPO_GPG_PRIVATE_KEY" ]]; then
+            echo 'Set the ARCH_REPO_GPG_PRIVATE_KEY Actions secret first.' >&2
+            exit 1
+          fi
+          printf '%s\n' "$ARCH_REPO_GPG_PRIVATE_KEY" \
+            | runuser -u builder -- gpg --batch --import
+
+      - name: Build and sign the latest release
+        id: update
+        env:
+          PUBLIC_REPO_URL: ${{ steps.pages.outputs.base_url }}
+          FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: |
+          : >> "$GITHUB_OUTPUT"
+          chown builder:builder "$GITHUB_OUTPUT"
+          runuser -u builder -- env \
+            HOME=/home/builder \
+            PUBLIC_REPO_URL="$PUBLIC_REPO_URL" \
+            FORCE_REBUILD="$FORCE_REBUILD" \
+            GITHUB_OUTPUT="$GITHUB_OUTPUT" \
+            "$GITHUB_WORKSPACE/scripts/update-repo.sh"
+
+      - name: Upload the pacman repository to Pages
+        if: steps.update.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+          include-hidden-files: true
+
+  deploy:
+    if: needs.build.outputs.changed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
