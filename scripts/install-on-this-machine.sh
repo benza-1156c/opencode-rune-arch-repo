@@ -54,8 +54,8 @@ else
 fi
 
 printf 'Syncing package databases and installing %s from the personal repo\n' "$PACKAGE_NAME"
-sudo pacman -Sy
-sudo pacman -S --needed "$PACKAGE_NAME"
+sudo pacman -Sy --noconfirm
+sudo pacman -S --noconfirm --needed "$PACKAGE_NAME"
 
 printf '\nInstalled package:\n'
 pacman -Q "$PACKAGE_NAME"
