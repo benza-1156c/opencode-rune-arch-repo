@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload the pacman repository to Pages
         if: steps.update.outputs.changed == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
           include-hidden-files: true
