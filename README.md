@@ -1,137 +1,85 @@
 # OpenCode Rune — personal Arch repository
 
-Repository นี้สร้าง pacman repository สำหรับ **x86_64** โดยใช้เฉพาะไฟล์จาก
-[`anomalyco/opencode-rune/releases/latest`](https://github.com/anomalyco/opencode-rune/releases/latest)
-ไม่ได้ดึง commit จาก branch `dev` และไม่ต้องรอ AUR อัปเดต PKGBUILD
+pacman repository ส่วนตัวที่สร้างแพ็กเกจจาก **Latest Release บน GitHub**
+ของ [`anomalyco/opencode-rune`](https://github.com/anomalyco/opencode-rune)
+โดยตรง ไม่ต้องรอ AUR อัปเดต PKGBUILD และไม่ดึงโค้ดจาก branch `dev`
 
-GitHub Actions จะ:
+- Source repo: https://github.com/benza-1156c/opencode-rune-arch-repo
+- Online pacman repo: https://benza-1156c.github.io/opencode-rune-arch-repo/
+- สถาปัตยกรรม: `x86_64`
+- ชื่อแพ็กเกจ: `opencode-rune-bin` (ชื่อเดียวกับ AUR จึงอัปเกรดทับได้เลย)
+- Signing key fingerprint: `41043E88517E0BCD35A1393F40422A17F2A6BBF7`
 
-1. ตรวจ GitHub release ล่าสุดทุกชั่วโมง
-2. เลือก `OpenCode-Rune-<version>-linux-x64.AppImage`
-3. ใช้ SHA-256 จาก GitHub API ตรวจสอบไฟล์ผ่าน `makepkg`
-4. สร้างและเซ็น `opencode-rune-bin-<version>.pkg.tar.zst`
-5. สร้างและเซ็นฐานข้อมูล `opencode-rune.db`
-6. เผยแพร่ผ่าน GitHub Pages แบบ atomic deployment
-7. ข้ามการดาวน์โหลดและ deploy ถ้าเวอร์ชันยังไม่เปลี่ยน
+## สถานะเครื่องนี้
 
-## ไฟล์สำคัญ
-
-- `PKGBUILD.template` — แม่แบบแพ็กเกจ Arch
-- `scripts/update-repo.sh` — ค้นหา release, สร้างแพ็กเกจ และสร้าง pacman database
-- `.github/workflows/update-repository.yml` — ตารางอัปเดตและ deployment
-
-## 1. สร้าง GitHub repository
-
-สร้าง **public repository** เปล่าชื่อ `opencode-rune-arch-repo` โฟลเดอร์นี้ถูก
-initialize เป็น Git repo และ commit ไว้ให้แล้ว จึงเหลือเพียงเพิ่ม remote และ push:
+ติดตั้งจาก repository นี้แล้ว ตรวจสอบด้วย:
 
 ```bash
-cd /home/benza/Documents/opencode-rune-arch-repo
-git remote add origin https://github.com/YOUR_GITHUB_USERNAME/opencode-rune-arch-repo.git
-git push -u origin main
-```
-
-จากนั้นไปที่ **Settings → Pages → Build and deployment** แล้วเลือก
-**Source: GitHub Actions**
-
-> GitHub Pages ในโครงสร้างนี้เหมาะกับ repository ส่วนตัวหรือผู้ใช้จำนวนไม่มาก
-> ไม่เหมาะกับมิเรอร์สาธารณะที่มีปริมาณดาวน์โหลดสูง
-
-## 2. สร้างคีย์เซ็น repository
-
-สร้างคีย์เฉพาะสำหรับ repository นี้ ไม่ควรใช้คีย์ส่วนตัวที่ใช้งานอยู่ทุกวัน:
-
-```bash
-gpg --batch --pinentry-mode loopback --passphrase '' \
-  --quick-generate-key \
-  'OpenCode Rune Arch Repo <YOUR_EMAIL>' ed25519 sign never
-```
-
-อ่าน fingerprint และ export private key:
-
-```bash
-REPO_KEY_UID='OpenCode Rune Arch Repo <YOUR_EMAIL>'
-FINGERPRINT="$(
-  gpg --list-secret-keys --with-colons "$REPO_KEY_UID" \
-    | awk -F: '$1 == "fpr" { print $10; exit }'
-)"
-printf 'Fingerprint: %s\n' "$FINGERPRINT"
-gpg --batch --pinentry-mode loopback --passphrase '' \
-  --armor --export-secret-keys "$FINGERPRINT"
-```
-
-คัดลอก private key ทั้งก้อน ตั้งแต่ `-----BEGIN PGP PRIVATE KEY BLOCK-----`
-จนถึง `-----END PGP PRIVATE KEY BLOCK-----` แล้วเพิ่มใน GitHub ที่
-**Settings → Secrets and variables → Actions → New repository secret**
-
-```text
-Name: ARCH_REPO_GPG_PRIVATE_KEY
-Secret: <private key ที่ export ได้>
-```
-
-อย่า commit หรือส่ง private key นี้ให้ผู้อื่น คีย์ไม่มี passphrase เพื่อให้ CI
-เซ็นอัตโนมัติได้ จึงต้องเก็บไว้เฉพาะใน GitHub Actions secret และควรสร้างคีย์ใหม่
-ถ้าคีย์หลุด
-
-## 3. สร้าง repository ครั้งแรก
-
-เปิดแท็บ **Actions → Update OpenCode Rune repository → Run workflow**
-
-การรันแบบ manual จะบังคับสร้างใหม่ ส่วนการรันตามเวลาจะข้ามเมื่อ release ไม่เปลี่ยน
-หลัง workflow สำเร็จ repository จะอยู่ที่:
-
-```text
-https://YOUR_GITHUB_USERNAME.github.io/opencode-rune-arch-repo/
-```
-
-GitHub อาจหยุด scheduled workflows ของ public repository ที่ไม่มีกิจกรรมเป็นเวลานาน
-หากเกิดเหตุการณ์นั้นให้เปิดหน้า Actions แล้วเปิด schedule อีกครั้ง
-
-## 4. ตั้งค่าเครื่อง Arch/CachyOS
-
-กำหนด URL ของเว็บ repository และอ่าน fingerprint:
-
-```bash
-REPO_URL='https://YOUR_GITHUB_USERNAME.github.io/opencode-rune-arch-repo'
-FINGERPRINT="$(curl -fsSL "$REPO_URL/FINGERPRINT")"
-printf 'Repository key: %s\n' "$FINGERPRINT"
-```
-
-ตรวจ fingerprint ให้ตรงกับคีย์ที่สร้างไว้ แล้วเพิ่มและเชื่อถือคีย์ใน pacman:
-
-```bash
-curl -fsSL "$REPO_URL/opencode-rune-repo.asc" | sudo pacman-key --add
-sudo pacman-key --lsign-key "$FINGERPRINT"
-```
-
-เพิ่มส่วนนี้ใน `/etc/pacman.conf`:
-
-```ini
-[opencode-rune]
-SigLevel = Required
-Server = https://YOUR_GITHUB_USERNAME.github.io/opencode-rune-arch-repo/$arch
-```
-
-จากนั้นอัปเดตระบบและแพ็กเกจพร้อมกัน:
-
-```bash
-sudo pacman -Syu opencode-rune-bin
+pacman -Q opencode-rune-bin
+pacman -Qi opencode-rune-bin | grep 'Installed From'
 opencode-rune --version
 ```
 
-แพ็กเกจใน repo ใช้ชื่อ `opencode-rune-bin` เหมือน AUR จึงสามารถอัปเดตทับ
-แพ็กเกจเดิมได้โดยไม่ต้องลง `opencode-rune-git` เพิ่ม
+`Installed From` ต้องแสดง `opencode-rune` และ repo นี้ถูกใส่ไว้ก่อน repo อื่น
+ใน `/etc/pacman.conf` ส่วน backup ก่อนติดตั้งอยู่ที่
+`/etc/pacman.conf.bak-opencode-rune-*`
 
-> Repository จะเตรียมเวอร์ชันล่าสุดไว้ให้เท่านั้น เครื่องยังต้องรัน `pacman -Syu`
-> หรือ `paru -Syu` เพื่ออัปเดต ไม่ได้ตั้ง background auto-upgrade ให้โดยอัตโนมัติ
+## ระบบทำงานยังไง
 
-## ตรวจสอบ release โดยไม่ดาวน์โหลด AppImage
+1. GitHub Actions เช็ก Latest Release ทุกชั่วโมง
+2. เลือกไฟล์ `OpenCode-Rune-<version>-linux-x64.AppImage`
+3. ตรวจ SHA-256 จาก GitHub API ผ่าน `makepkg`
+4. สร้างและเซ็นแพ็กเกจ `.pkg.tar.zst`
+5. สร้างและเซ็นฐานข้อมูล `opencode-rune.db`
+6. เผยแพร่ผ่าน GitHub Pages
+7. ข้ามทุกขั้นตอนถ้าเวอร์ชันยังไม่เปลี่ยน
 
-ใช้ได้บน Arch ที่มี `curl`, `jq` และ `makepkg`:
+เครื่อง Arch ยังต้องรันคำสั่งอัปเดตเองเมื่อต้องการเวอร์ชันใหม่:
 
 ```bash
-RESOLVE_ONLY=1 scripts/update-repo.sh
-makepkg --printsrcinfo --dir .build
+sudo pacman -Syu
+# หรือ
+paru -Syu
 ```
 
-คำสั่งนี้เขียนไฟล์ลง `.build/` เท่านั้น ไม่สร้างหรือติดตั้งแพ็กเกจ
+## ข้อมูลผู้ใช้ไม่หาย
+
+แพ็กเกจแตะเฉพาะไฟล์โปรแกรมใน `/usr` เท่านั้น ข้อมูลจะไม่ถูกลบหรือเขียนทับ:
+
+- Config: `~/.config/opencode`
+- ข้อมูล/แชต/ฐานข้อมูล: `~/.local/share/opencode`
+- State: `~/.local/state/opencode`
+
+หลังอัปเกรด ควรรีสตาร์ต OpenCode Rune หนึ่งครั้งเพื่อให้โหลดไบนารีเวอร์ชันใหม่
+
+## ตรวจ repo และเวอร์ชันล่าสุด
+
+```bash
+curl -fsSL https://benza-1156c.github.io/opencode-rune-arch-repo/latest.json
+```
+
+## ถ้าต้องการถอด repo นี้ออก
+
+ลบ 3 บรรทัดของ `[opencode-rune]` ใน `/etc/pacman.conf`
+หรือกู้คืนจากไฟล์ backup แล้วติดตั้งจาก AUR แทน:
+
+```bash
+paru -S opencode-rune-bin
+```
+
+คำสั่ง `sudo pacman -R opencode-rune-bin` จะลบเฉพาะไฟล์โปรแกรม
+ข้อมูลใน `~/.config/opencode` และ `~/.local/share/opencode` ยังคงอยู่
+
+## โครงสร้างโปรเจกต์
+
+- `PKGBUILD.template` — แม่แบบแพ็กเกจ Arch
+- `scripts/update-repo.sh` — หา release ล่าสุด, สร้างแพ็กเกจ, เซ็นและ publish repo
+- `scripts/install-on-this-machine.sh` — ติดตั้ง repo นี้ลงเครื่อง Arch ให้เป็นแพ็กเกจหลัก
+- `.github/workflows/update-repository.yml` — ตารางอัปเดตและ deploy ไป GitHub Pages
+
+## หมายเหตุความปลอดภัย
+
+Private signing key เก็บเป็น GitHub Actions secret ชื่อ
+`ARCH_REPO_GPG_PRIVATE_KEY` และอยู่ใน GPG keyring ของเครื่องเจ้าของ repo
+เท่านั้น ห้ามนำไปแชร์ ถ้าคีย์หลุด ให้สร้างคีย์ใหม่ เปลี่ยน secret แล้วให้เครื่อง
+ลูกข่ายเพิ่ม public key ใหม่ด้วย `pacman-key`
